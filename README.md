@@ -61,7 +61,7 @@ python3 status-web/collector.py
 Add to `crontab -e`:
 
 ```cron
-@reboot mkdir -p /dev/shm/homelab-status && /usr/bin/python3 /home/witekg/homelab/status-web/collector.py >> /dev/shm/homelab-status/collector.log 2>&1
+@reboot mkdir -p /dev/shm/homelab-status && /usr/bin/python3 /home/<user>/homelab/status-web/collector.py >> /dev/shm/homelab-status/collector.log 2>&1
 * * * * * /usr/bin/python3 /home/<user>/homelab/status-web/collector.py
 
 ```

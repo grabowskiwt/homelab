@@ -1,0 +1,147 @@
+# =============================================================================
+# sulaco // homelab stack (Orange Pi)
+#
+# Services:
+#   1. radicale     - CalDAV/CardDAV server (calendars and contacts)
+#   2. dufs         - lightweight WebDAV file server
+#   3. status-web   - static status dashboard (nginx) fed by the collector script
+#   4. cloudflared  - Cloudflare Tunnel (public access without opening router ports)
+#   5. tailscale    - private mesh VPN
+#
+# Secrets are NOT stored in this file. The following variables are read from
+# the .env file next to it:
+#   DUFS_AUTH     - credentials for the WebDAV server (user:pass@/path:rw format)
+#   TUNNEL_TOKEN  - Cloudflare Tunnel token
+#   TS_AUTHKEY    - Tailscale auth key
+# =============================================================================
+
+# Logging config template (YAML anchor) - limits SD card wear on the Orange Pi.
+# At most 3 files of 10 MB each (30 MB total) per container.
+# It is referenced in every service below with: logging: *default-logging
+x-logging: &default-logging
+    driver: "json-file"
+    options:
+        max-size: "10m"
+        max-file: "3"
+
+services:
+    # 1. Calendar and contacts server (CalDAV/CardDAV)
+    radicale:
+        image: tomsquest/docker-radicale:latest
+        container_name: radicale
+        restart: unless-stopped
+        # Run a tiny init process as PID 1 to reap zombie processes and forward signals
+        init: true
+        # Hardening: container filesystem is read-only (writes are possible only in the /data volume).
+        read_only: true
+        # Prevent processes inside the container from gaining extra privileges (e.g. via setuid binaries)
+        security_opt:
+            - no-new-privileges:true
+        # Principle of Least Privilege: drop all root capabilities...
+        cap_drop:
+            - ALL
+        # ...and give back only the 4 needed to switch the process to UID 2999 during startup.
+        cap_add:
+            - SETUID
+            - SETGID
+            - CHOWN
+            - KILL
+        logging: *default-logging
+        # Hard RAM limit so a misbehaving container cannot starve the whole board
+        deploy:
+            resources:
+                limits:
+                    memory: 64M
+        volumes:
+            # Persistent calendar/contact data (the only writable location)
+            - ./radicale/data:/data
+            # ':ro' (Read-Only) protects the config file and password file from modification inside the container.
+            - ./radicale/config:/config:ro
+
+    # 2. Lightweight WebDAV file server
+    dufs:
+        image: sigoden/dufs:latest
+        container_name: dufs
+        restart: unless-stopped
+        # Serve the /data directory on internal port 5000, with credentials taken from the .env file
+        # (DUFS_AUTH). --allow-all enables upload, delete, search, etc. for authenticated users.
+        command: /data -p 5000 -a "${DUFS_AUTH}" --allow-all
+        logging: *default-logging
+        deploy:
+            resources:
+                limits:
+                    memory: 48M
+        volumes:
+            # Persistent files exposed over WebDAV
+            - ./dufs/data:/data
+
+    # 3. Your static status page
+    status-web:
+        # The image is built locally from ./status-web/Dockerfile.
+        build: ./status-web
+        container_name: status-web
+        restart: unless-stopped
+        logging: *default-logging
+        volumes:
+            # status.json is written by the collector script into RAM (/dev/shm);
+            # it is mounted read-only into nginx so the dashboard can fetch /data/status.json
+            - /dev/shm/homelab-status:/usr/share/nginx/html/data:ro
+        deploy:
+            resources:
+                limits:
+                    memory: 24M
+
+    # 4. Cloudflare Tunnel (gateway from the internet without opening ports on the router)
+    cloudflared:
+        image: cloudflare/cloudflared:latest
+        container_name: cloudflared
+        restart: unless-stopped
+        # --no-autoupdate: the image is updated by pulling a new tag, not from inside the container
+        command: tunnel --no-autoupdate run
+        environment:
+            # Tunnel token from the Cloudflare Zero Trust dashboard (loaded from .env)
+            - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+        logging: *default-logging
+        deploy:
+            resources:
+                limits:
+                    memory: 64M
+        # Start order only: containers are started first, but readiness is not awaited.
+        # Public hostnames are routed to these services in the Cloudflare dashboard.
+        depends_on:
+            - radicale
+            - dufs
+            - status-web
+
+    # 5. Private mesh VPN (Tailscale)
+    tailscale:
+        image: tailscale/tailscale:latest
+        container_name: tailscale
+        # Name under which this node appears in the tailnet
+        hostname: sulaco
+        restart: unless-stopped
+        environment:
+            # One-time key used to register the node (loaded from .env)
+            - TS_AUTHKEY=${TS_AUTHKEY}
+            # Where node identity is stored, so it survives container re-creation
+            - TS_STATE_DIR=/var/lib/tailscale
+            # false = use the kernel TUN device (better performance, requires /dev/net/tun and NET_ADMIN)
+            - TS_USERSPACE=false
+            # Advertise the home LAN as a subnet router (must be approved in the Tailscale admin console)
+            - TS_ROUTES=192.168.1.0/24
+            # Do not let Tailscale override this host's DNS settings
+            - TS_EXTRA_ARGS=--accept-dns=false
+        volumes:
+            # Persistent Tailscale state (keys, node identity)
+            - ./tailscale/state:/var/lib/tailscale
+            # TUN device needed for kernel-mode networking
+            - /dev/net/tun:/dev/net/tun
+        # Capabilities required to manage network interfaces and routes (and load kernel modules)
+        cap_add:
+            - NET_ADMIN
+            - SYS_MODULE
+        logging: *default-logging
+        deploy:
+            resources:
+                limits:
+                    memory: 64M

@@ -1,0 +1,33 @@
+# Environment & secrets
+.env
+*.pem
+*.key
+*token*
+*secret*
+
+# Runtime & generated telemetry
+status.json
+status.json.tmp
+net.state
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+
+# Persistent user data, calendars, and password hashes
+radicale/data/
+radicale/config/users
+dufs/data/
+tailscale/

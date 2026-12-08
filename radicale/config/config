@@ -1,0 +1,19 @@
+[server]
+# 0.0.0.0 all interfaces inside container
+hosts = 0.0.0.0:5232
+
+max_connections = 10
+max_content_length = 10000000
+
+[auth]
+# Basic auth - no logout.
+type = htpasswd
+htpasswd_filename = /config/users
+htpasswd_encryption = bcrypt
+
+[storage]
+filesystem_folder = /data/collections
+
+[web]
+# Builtin Radicale web interface.
+type = internal

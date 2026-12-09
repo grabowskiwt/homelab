@@ -31,6 +31,7 @@ async function preloadIcons(names) {
 
 // Synchronous helper returning cached SVG markup for a given icon name
 const ico = n => svgCache[n] || svgCache.box || '';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // Pick an icon name based on a service / container name (and image name).
 // Matching is a case-insensitive regex test, first match wins.
@@ -123,14 +124,19 @@ async function refresh() {
             ...(d.services || []).map(x => iconFor(x.name)),
             ...(d.containers || []).map(c => iconFor(c.name + ' ' + c.image)),
         ]);
-        
+
         document.getElementById('meta').textContent = `Host: ${d.host} | Updated: ${d.updated_at}`;
 
-        // Overall state: every service must be OK and every container running
-        const allOk = d.services.every(x => x.ok) && d.containers.every(c => c.state === 'running');
-        const badge = document.getElementById('overall');
-        badge.textContent = allOk ? 'ONLINE' : 'DEGRADED';
-        badge.className = 'badge ' + (allOk ? 'up' : 'down');
+	// Server time from date header
+	const now = new Date(res.headers.get('Date') || Date.now()).getTime() / 1000;
+	const stale = now - d.ts > 180;   // brak świeżych danych od 3 minut
+
+	const allOk = d.services.every(x => x.ok)
+    	    && d.containers.length > 0
+    	    && d.containers.every(c => c.state === 'running');
+	const badge = document.getElementById('overall');
+	badge.textContent = stale ? 'STALE' : allOk ? 'ONLINE' : 'DEGRADED';
+	badge.className = 'badge ' + (allOk && !stale ? 'up' : 'down');
 
         const diskPct = s.disk_total_gb ? Math.round(s.disk_used_gb / s.disk_total_gb * 100) : 0;
         // Temperature gauge scale: 25 °C = 0%, 85 °C = 100%
@@ -195,7 +201,7 @@ async function refresh() {
             const lc = ms === null ? '#504945' : ms > 300 ? '#d65d0e' : ms > 120 ? '#d79921' : '#689d6a';
             return `
             <div class="row ${x.ok ? '' : 'bad'}">
-                <div class="l">${ico(iconFor(x.name))}<div><strong>${x.name}</strong> <span class="muted">(${x.code})</span></div></div>
+                <div class="l">${ico(iconFor(x.name))}<div><strong>${esc(x.name)}</strong> <span class="muted">(${esc(x.code)})</span></div></div>
                 <div class="r">
                     <div class="lat"><i style="width:${w}%;background:${lc}"></i></div>
                     <span class="muted" style="min-width:52px;text-align:right">${ms !== null ? ms + ' ms' : '-'}</span>
@@ -210,7 +216,7 @@ async function refresh() {
             return `
             <div class="cnt ${run ? 'running' : 'bad'}">
                 ${ico(iconFor(c.name + ' ' + c.image))}
-                <div class="nm"><strong>${c.name}</strong><span class="muted">${c.image}</span><span class="muted">${c.status}</span></div>
+                <div class="nm"><strong>${esc(c.name)}</strong><span class="muted">${esc(c.image)}</span><span class="muted">${esc(c.status)}</span></div>
                 <span class="dot"></span>
             </div>`;
         }).join('');
@@ -218,7 +224,7 @@ async function refresh() {
         // Render top 5 processes by RAM usage (the list itself is prepared by the collector script)
         document.getElementById('proc-list').innerHTML = (d.processes || []).map(p => `
             <div class="row">
-                <div class="l"><strong>${p.name}</strong></div>
+                <div class="l"><strong>${esc(p.name)}</strong></div>
                 <div class="r">
                     <span class="muted">CPU ${p.cpu_pct}%</span>
                     <span class="muted" style="min-width:70px;text-align:right">${p.rss_mb} MB</span>
@@ -254,7 +260,8 @@ async function init() {
     await preloadIcons(['chip', 'cpu', 'clock', 'temp', 'disk', 'net', 'box', ...placeholders.map(e => e.dataset.i)]);
     placeholders.forEach(e => { e.outerHTML = ico(e.dataset.i); });
     refresh();
-    setInterval(refresh, REFRESH_MS);
+    setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 
 init();

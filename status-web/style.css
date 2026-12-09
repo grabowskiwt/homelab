@@ -22,6 +22,7 @@ body {
     max-width: 960px;
     margin: 0 auto;
     min-height: 100vh;
+    min-height: 100dvh;
     /* Two soft colour glows in the top corners over the base colour */
     background:
         radial-gradient(ellipse 60% 40% at 15% -5%, rgba(104,157,106,.12), transparent 70%),
@@ -72,7 +73,7 @@ h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 /* Shared look for cards, service rows and container tiles */
 .card, .row, .cnt {
     background: var(--card); border: 1px solid var(--border); border-radius: 6px;
-    transition: border-color .2s, transform .2s;
+    transition: border-color .2s;
 }
 .card:hover, .row:hover, .cnt:hover { border-color: var(--muted); }
 .card { padding: .9rem 1rem; position: relative; overflow: hidden; }
@@ -147,12 +148,14 @@ footer { margin-top: 2rem; text-align: center; }
 #bar i { display: block; height: 100%; width: 0; background: var(--ok); }
 
 /* ---------- Responsive and accessibility ---------- */
+/* Hide latency bars */
 @media (max-width: 600px) {
     .lat { display: none; }
     header { flex-wrap: wrap; gap: .6rem; }
     h1 { font-size: 1.05rem; }
 }
 /* Small screens: hide latency bars and reduce page padding */
+/* Stack rows, single-column grids, less padding */
 @media (max-width: 520px) {
     html, body { max-width: 100%; overflow-x: hidden; }
     body { padding: 1rem; }

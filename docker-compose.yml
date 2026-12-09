@@ -119,6 +119,8 @@ services:
         container_name: tailscale
         # Name under which this node appears in the tailnet
         hostname: sulaco
+        # Use host networking so the tailscale0 and host are directly accessible
+        network_mode: host
         restart: unless-stopped
         environment:
             # One-time key used to register the node (loaded from .env)

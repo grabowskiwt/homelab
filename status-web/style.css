@@ -117,7 +117,8 @@ h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 .row.bad { border-left-color: var(--err); }
 .row .l { display: flex; align-items: center; gap: .75rem; min-width: 0; }
 .row .l svg, .cnt svg { width: 20px; height: 20px; stroke: var(--muted); flex: none; }
-.row .r { display: flex; align-items: center; gap: .8rem; }
+.row .r { display: flex; align-items: center; gap: .8rem; flex-shrink: 0; }
+.row .r > span, .row .r > .badge { white-space: nowrap; flex-shrink: 0; }
 /* Latency bar: the inner <i> width is set inline from the measured ms */
 .lat { width: 90px; height: 6px; background: #3c3836; border-radius: 3px; overflow: hidden; }
 .lat i { display: block; height: 100%; border-radius: 3px; transition: width .6s; }
@@ -145,7 +146,18 @@ footer { margin-top: 2rem; text-align: center; }
 #bar i { display: block; height: 100%; width: 0; background: var(--ok); }
 
 /* ---------- Responsive and accessibility ---------- */
+@media (max-width: 600px) {
+    .lat { display: none; }
+    header { flex-wrap: wrap; gap: .6rem; }
+    h1 { font-size: 1.05rem; }
+}
 /* Small screens: hide latency bars and reduce page padding */
-@media (max-width: 520px) { .lat { display: none; } body { padding: 1rem; } }
+@media (max-width: 520px) {
+    body { padding: 1rem; }
+    .grid { grid-template-columns: 1fr; }
+    .cgrid { grid-template-columns: 1fr; }
+    .row { flex-wrap: wrap; gap: .5rem; }
+    .row .r { gap: .5rem; }
+}
 /* Respect the OS "reduce motion" setting: disable all animations/transitions */
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

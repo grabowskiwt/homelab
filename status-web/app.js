@@ -3,28 +3,34 @@ const REFRESH_MS = 60000;
 // True until the first successful render; used to play the gauge intro animation once
 let firstRender = true;
 
-// Icon paths (stroke-based, Feather/Lucide style). Each value is the inner SVG markup
-// for a 24x24 viewBox. Add a new key here to make a new icon available to ico().
-const P = {
-    chip:   '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
-    cpu:    '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-    temp:   '<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>',
-    disk:   '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
-    globe:  '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
-    box:    '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
-    net:    '<path d="M12 19V5M5 12l7-7 7 7"/>',
-    clock:  '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
-    home:   '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-    play:   '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3zM8 21h8"/>',
-    db:     '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/>',
-    dns:    '<rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/>',
-    lock:   '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
-};
+// Directory containing external SVG icon files
+const ICON_DIR = 'assets';
+// In-memory cache of loaded SVG strings keyed by icon name
+const svgCache = {};
 
-// Build a complete <svg> element string for the icon with the given name.
-// Falls back to the "box" icon when the name is unknown.
-const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n] || P.box}</svg>`;
+// Fetch an SVG icon from ICON_DIR/<name>.svg and cache its markup
+async function fetchIcon(name) {
+    const key = name || 'box';
+    if (svgCache[key]) return svgCache[key];
+    try {
+        const res = await fetch(`${ICON_DIR}/${key}.svg`);
+        if (!res.ok) throw new Error(res.status);
+        svgCache[key] = (await res.text()).trim();
+    } catch {
+        // Fall back to the "box" icon if the requested file fails to load
+        if (key !== 'box') return fetchIcon('box');
+        svgCache[key] = '';
+    }
+    return svgCache[key];
+}
+
+// Preload unique icon names in parallel before rendering
+async function preloadIcons(names) {
+    await Promise.all([...new Set(names)].map(fetchIcon));
+}
+
+// Synchronous helper returning cached SVG markup for a given icon name
+const ico = n => svgCache[n] || svgCache.box || '';
 
 // Pick an icon name based on a service / container name (and image name).
 // Matching is a case-insensitive regex test, first match wins.
@@ -111,6 +117,13 @@ async function refresh() {
         const s = d.system;
         const hist = d.history || [];
 
+        // Ensure all icons used by cards, services and containers are cached before rendering
+        await preloadIcons([
+            'chip', 'cpu', 'clock', 'temp', 'disk', 'net', 'box',
+            ...(d.services || []).map(x => iconFor(x.name)),
+            ...(d.containers || []).map(c => iconFor(c.name + ' ' + c.image)),
+        ]);
+        
         document.getElementById('meta').textContent = `Host: ${d.host} | Updated: ${d.updated_at}`;
 
         // Overall state: every service must be OK and every container running
@@ -235,9 +248,13 @@ function startBar() {
     }));
 }
 
-// Section header icons: replace every placeholder <span data-i="name"> with its SVG
-document.querySelectorAll('[data-i]').forEach(e => e.outerHTML = ico(e.dataset.i));
+// Load section and base icons first, inject placeholders, then start polling
+async function init() {
+    const placeholders = [...document.querySelectorAll('[data-i]')];
+    await preloadIcons(['chip', 'cpu', 'clock', 'temp', 'disk', 'net', 'box', ...placeholders.map(e => e.dataset.i)]);
+    placeholders.forEach(e => { e.outerHTML = ico(e.dataset.i); });
+    refresh();
+    setInterval(refresh, REFRESH_MS);
+}
 
-// Initial load, then poll on a fixed interval
-refresh();
-setInterval(refresh, REFRESH_MS);
+init();

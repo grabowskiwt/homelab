@@ -137,18 +137,24 @@ def get_net_speed():
 # size in megabytes).
 def get_top_processes(limit=5):
     cmd = ["ps", "-eo", "comm,%mem,%cpu,rss", "--sort=-rss", "--no-headers"]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return []
 
     procs = []
     for line in res.stdout.strip().splitlines()[:limit]:
-        parts = line.split()
-        if len(parts) >= 4:
+        try:
+            # In case name contains space
+            name, mem, cpu, rss = line.rsplit(None, 3)
             procs.append({
-                "name": parts[0],
-                "mem_pct": float(parts[1]),
-                "cpu_pct": float(parts[2]),
-                "rss_mb": round(int(parts[3]) / 1024, 1),  # kB -> MB
+                "name": name,
+                "mem_pct": float(mem),
+                "cpu_pct": float(cpu),
+                "rss_mb": round(int(rss) / 1024, 1),
             })
+        except ValueError:
+            continue
     return procs
 
 # Read CPU load, uptime, RAM, SoC temperature, and disk usage.
@@ -217,7 +223,6 @@ def get_system_stats():
         "cpu_freq_mhz": cpu_freq_mhz,
         "net_rx_kbps": rx_kbps,
         "net_tx_kbps": tx_kbps,
-        "processes": get_top_processes(),
     }
 
 # Query running and stopped Docker containers.
@@ -228,7 +233,10 @@ def get_system_stats():
 # "status" is the human-readable text (e.g. "Up 3 hours").
 def get_containers():
     cmd = ["docker", "ps", "-a", "--format", "{{.Names}}|{{.State}}|{{.Status}}|{{.Image}}"]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return []
 
     containers = []
     for line in res.stdout.strip().splitlines():
@@ -272,6 +280,8 @@ def check_latency(item):
         # Timeout, DNS failure, connection refused, TLS error, etc.
         return {"name": item["name"], "ok": False, "code": "ERR", "ms": None}
 
+    return {"name": item["name"], "ok": False, "code": "ERR", "ms": None}
+
 
 def main():
     """Collect metrics, append to RAM history, and write JSON atomically."""
@@ -299,6 +309,7 @@ def main():
 
     # Final document consumed by the dashboard (see index.html)
     payload = {
+	"ts": int(time.time()),
         "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "host": os.uname().nodename,
         "system": sys_stats,

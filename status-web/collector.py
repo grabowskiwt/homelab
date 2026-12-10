@@ -39,7 +39,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 # Store output in RAM (/dev/shm) to avoid SD card wear
 OUT_DIR = "/dev/shm/homelab-status"
@@ -120,9 +120,10 @@ def get_net_speed():
             if 0 < dt < 300 and rx_bytes >= prev_rx and tx_bytes >= prev_tx:
                 rx_kbps = round((rx_bytes - prev_rx) / 1024 / dt, 1)
                 tx_kbps = round((tx_bytes - prev_tx) / 1024 / dt, 1)
-        except Exception:
+        except (OSError, ValueError, KeyError, TypeError):
             # Corrupted or unreadable state file: treat as "no previous sample"
-            pass
+            rx_kbps = None
+            tx_kbps = None
 
     # Save the current counters for the next run
     with open(NET_STATE, "w") as f:
@@ -138,7 +139,7 @@ def get_net_speed():
 def get_top_processes(limit=5):
     cmd = ["ps", "-eo", "comm,%mem,%cpu,rss", "--sort=-rss", "--no-headers"]
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
+        res = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=3)
     except (OSError, subprocess.SubprocessError):
         return []
 
@@ -234,7 +235,7 @@ def get_system_stats():
 def get_containers():
     cmd = ["docker", "ps", "-a", "--format", "{{.Names}}|{{.State}}|{{.Status}}|{{.Image}}"]
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        res = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return []
 
@@ -276,7 +277,7 @@ def check_latency(item):
             with socket.create_connection((item["host"], item["port"]), timeout=3):
                 ms = round((time.perf_counter() - start) * 1000, 1)
                 return {"name": item["name"], "ok": True, "code": "TCP", "ms": ms}
-    except Exception:
+    except (OSError, ValueError):
         # Timeout, DNS failure, connection refused, TLS error, etc.
         return {"name": item["name"], "ok": False, "code": "ERR", "ms": None}
 
@@ -294,7 +295,7 @@ def main():
         try:
             with open(OUT_FILE) as f:
                 history = json.load(f).get("history", [])
-        except Exception:
+        except (OSError, json.JSONDecodeError, ValueError):
             # Corrupted or partially written file: start a fresh history
             history = []
 
@@ -310,7 +311,7 @@ def main():
     # Final document consumed by the dashboard (see index.html)
     payload = {
 	"ts": int(time.time()),
-        "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+        "updated_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "host": os.uname().nodename,
         "system": sys_stats,
         "history": history,

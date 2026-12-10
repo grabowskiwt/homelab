@@ -1,5 +1,6 @@
 # sulaco // ARM Linux Homelab & Telemetry Dashboard
-
+[![CI](https://github.com/grabowskiwt/homelab/actions/workflows/ci.yml/badge.svg)](https://github.com/grabowskiwt/homelab/actions/workflows/ci.yml)
+---
 Self-hosted, containerized homelab infrastructure running 24/7 on an **Orange Pi** (ARM, 1 GB RAM), paired with a custom, zero-dependency system and service monitoring dashboard.
 
 ![Dashboard Preview](docs/dashboard.png)

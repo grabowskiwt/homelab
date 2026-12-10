@@ -1,0 +1,37 @@
+name: CI
+
+# Run on every push to main and on every pull request,
+# so problems are caught before they reach the main branch.
+on:
+    push:
+        branches: [main]
+    pull_request:
+
+# Least privilege: the workflow can only read the repository contents.
+permissions:
+    contents: read
+
+jobs:
+    checks:
+        runs-on: ubuntu-latest
+        steps:
+            # Download the repository code onto the runner.
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            # Make sure docker-compose.yml is valid. The real .env is gitignored,
+            # so the example file is used to resolve the variables.
+            - name: Validate docker-compose.yml
+              run: |
+                  cp .env.example .env
+                  docker compose config -q
+
+            # Static analysis of the telemetry collector (errors, unused imports, style).
+            - name: Lint collector.py
+              run: |
+                  pip install ruff
+                  ruff check status-web/collector.py
+
+            # Verify that the status-web image builds without errors.
+            - name: Build status-web image
+              run: docker build ./status-web
